@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// The 12-character club code is the key: whoever has it can read, only the owner can write.
+// Clubs cannot be listed, so codes cannot be discovered.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /clubs/{code} {
+      function isOwner() {
+        return request.auth != null
+          && get(/databases/$(database)/documents/clubs/$(code)).data.owner == request.auth.uid;
+      }
+
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && code.matches('^[A-Z2-9]{12}$');
+      allow update: if request.auth != null
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+
+      match /PlayerPhone/{id} {
+        allow read, write: if isOwner();
+      }
+      match /{table}/{id} {
+        allow read: if table in ['Player', 'Game', 'BuyIn', 'GameResult'];
+        allow write: if table in ['Player', 'Game', 'BuyIn', 'GameResult'] && isOwner();
+      }
+    }
+  }
+}
